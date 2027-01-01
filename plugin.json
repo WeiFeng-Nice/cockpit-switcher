@@ -1,0 +1,92 @@
+{
+  "name": "cockpit-switcher",
+  "version": "0.1.0",
+  "description": "在 Mira 内直接查看 Cockpit Tools 的 Antigravity 多账号额度、一键切号并实时刷新 Mira 状态。",
+  "extensions": {
+    "pro.mira": {
+      "apiVersion": 1,
+      "engines": ">=0.1.2",
+      "category": "agents",
+      "displayName": "Cockpit Switcher",
+      "displayNameZh": "Cockpit 切号",
+      "icon": "pro.mira/icon.png",
+      "requires": {
+        "host": "local",
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "permissions": [
+        "host:service"
+      ],
+      "functions": {
+        "entry": "pro.mira/functions.js",
+        "timeoutSec": 30
+      },
+      "services": [
+        {
+          "id": "cockpit-bridge",
+          "mcp": "cockpit-bridge",
+          "idleSec": 180,
+          "tools": [
+            {
+              "name": "snapshot",
+              "title": "Read Cockpit Antigravity accounts and Mira active account",
+              "titleZh": "读取 Cockpit 账号列表、额度与 Mira 当前激活账号",
+              "writes": false,
+              "timeoutSec": 35
+            },
+            {
+              "name": "refresh_mira",
+              "title": "Refresh Mira Antigravity quota cache",
+              "titleZh": "刷新 Mira 的 Antigravity 账号与额度缓存",
+              "writes": false,
+              "timeoutSec": 25
+            },
+            {
+              "name": "switch_account",
+              "title": "Switch Antigravity account via Cockpit Tools and refresh Mira",
+              "titleZh": "通过 Cockpit Tools 切换 Antigravity 账号并刷新 Mira",
+              "writes": true,
+              "timeoutSec": 35
+            },
+            {
+              "name": "switch_best",
+              "title": "Switch to the highest-quota Antigravity account via Cockpit Tools",
+              "titleZh": "一键切换到当前剩余额度最高的 Antigravity 账号并刷新 Mira",
+              "writes": true,
+              "timeoutSec": 40
+            }
+          ]
+        }
+      ],
+      "contributes": {
+        "apps": [
+          {
+            "id": "board",
+            "title": "Cockpit Switcher",
+            "titleZh": "Cockpit 切号",
+            "ui": "pro.mira/ui/board.html",
+            "status": true,
+            "surfaces": [
+              "desktop"
+            ],
+            "icon": "pro.mira/icon.png"
+          }
+        ],
+        "commands": [
+          {
+            "id": "refresh",
+            "title": "Refresh Cockpit quota badge",
+            "titleZh": "刷新 Cockpit 切号状态栏",
+            "run": {
+              "fn": "refreshRail"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

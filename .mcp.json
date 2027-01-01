@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "cockpit-bridge": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/bridge.cjs"
+      ]
+    }
+  }
+}

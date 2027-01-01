@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cockpit 切号</title>
+  <style>
+    :root {
+      --bg: var(--background, #ffffff);
+      --fg: var(--foreground, #111827);
+      --card-bg: var(--card, #f9fafb);
+      --muted-fg: var(--muted-foreground, #6b7280);
+      --line: var(--border, #e5e7eb);
+      --accent: var(--primary, #2563eb);
+      --accent-fg: var(--primary-foreground, #ffffff);
+      --ok: #16a34a;
+      --warn: #d97706;
+      --bad: #dc2626;
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+      --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 20px 28px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 13px/1.5 var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 14px;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card-bg);
+      color: var(--muted-fg);
+      white-space: nowrap;
+    }
+    .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+    .pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--card-bg);
+      color: var(--fg);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+    button:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--fg) 30%, var(--line));
+    }
+    button:active:not(:disabled) { transform: translateY(0.5px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    button.primary:hover:not(:disabled) { opacity: 0.92; }
+    button.subtle {
+      background: transparent;
+      padding: 5px 10px;
+    }
+
+    .active-banner {
+      background: var(--card-bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .active-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 240px;
+    }
+    .active-kicker {
+      font-size: 11px;
+      color: var(--muted-fg);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .active-email {
+      font-size: 15px;
+      font-weight: 700;
+      font-family: var(--mono);
+      word-break: break-all;
+    }
+    .active-hint {
+      font-size: 11.5px;
+      color: var(--muted-fg);
+    }
+
+    .active-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    .metric {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 92px;
+    }
+    .metric-label { font-size: 11px; color: var(--muted-fg); }
+    .metric-val { font-size: 15px; font-weight: 700; font-family: var(--mono); }
+
+    .notice {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--card-bg);
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      display: none;
+    }
+    .notice.show { display: block; }
+    .notice.ok { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); color: var(--ok); }
+    .notice.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); color: var(--warn); }
+    .notice.bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); color: var(--bad); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted-fg);
+    }
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    select {
+      background: var(--card-bg);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font: inherit;
+      font-size: 12px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s ease;
+    }
+    .card.current {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-email {
+      font-weight: 700;
+      font-size: 13px;
+      font-family: var(--mono);
+      word-break: break-all;
+      line-height: 1.35;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--muted-fg);
+      white-space: nowrap;
+    }
+    .tag.cur { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+    .tag.rec { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+
+    .bar-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .bar-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .bar-label { color: var(--muted-fg); }
+    .bar-val { font-family: var(--mono); font-weight: 700; }
+    .bar-sub { font-size: 11px; color: var(--muted-fg); }
+    .track {
+      height: 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--fg) 10%, transparent);
+      overflow: hidden;
+    }
+    .fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--ok);
+      transition: width 0.25s ease;
+    }
+    .fill.warn { background: var(--warn); }
+    .fill.bad { background: var(--bad); }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      margin-top: auto;
+    }
+    .claude-chip {
+      font-size: 11px;
+      color: var(--muted-fg);
+      font-family: var(--mono);
+    }
+
+    .empty {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted-fg);
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+    }
+
+    .footer-note {
+      margin-top: 16px;
+      font-size: 11.5px;
+      color: var(--muted-fg);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .c-ok { color: var(--ok); }
+    .c-warn { color: var(--warn); }
+    .c-bad { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title-group">
+        <h1 class="title">Cockpit 切号助手</h1>
+        <span id="connPill" class="pill"><span class="dot"></span><span>检测中…</span></span>
+      </div>
+      <div class="actions">
+        <button id="btnBest" class="primary" disabled>一键切最满号</button>
+        <button id="btnRefresh" disabled>刷新缓存</button>
+        <button id="btnLive" disabled>在线刷新全部额度</button>
+      </div>
+    </div>
+
+    <div id="notice" class="notice"></div>
+
+    <div class="active-banner">
+      <div class="active-left">
+        <div class="active-kicker">
+          <span>Mira 当前激活账号（Antigravity CLI）</span>
+          <span id="miraUpdated"></span>
+        </div>
+        <div id="activeEmail" class="active-email">读取中…</div>
+        <div class="active-hint">提示：Cockpit 里保持「为 CLI 使用独立登录」未勾选；切号对新开会话立即生效（旧 ACP 窗格需新开会话）。</div>
+      </div>
+      <div class="active-metrics">
+        <div class="metric">
+          <span class="metric-label">Gemini 5h 剩余</span>
+          <span id="miraG5" class="metric-val">—</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Gemini 周额剩余</span>
+          <span id="miraG7" class="metric-val">—</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Claude/GPT 周额</span>
+          <span id="miraC7" class="metric-val">—</span>
+        </div>
+        <button id="btnSyncMira" class="subtle" title="仅刷新 Mira 当前额度缓存">同步 Mira 状态</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span id="summaryText">正在读取 Cockpit Tools 账号池…</span>
+      <div class="toolbar-right">
+        <label>自动刷新
+          <select id="autoRefreshSelect">
+            <option value="0">关闭</option>
+            <option value="120">每 2 分钟</option>
+            <option value="300">每 5 分钟</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div id="cards" class="grid"></div>
+
+    <div class="footer-note">
+      <span>通道：Cockpit Tools 官方 CLI + Mira ui-cli（不读取或复制任何本地凭据文件）</span>
+      <span id="lastSyncTime"></span>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      busy: false,
+      snapshot: null,
+      timer: null,
+      autoSec: 0,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function unwrap(res) {
+      if (!res) return null;
+      if (res.structuredContent) return res.structuredContent;
+      if (res.content && res.content[0] && typeof res.content[0].text === 'string') {
+        try { return JSON.parse(res.content[0].text); } catch { return { ok: false, error: res.content[0].text }; }
+      }
+      return res;
+    }
+
+    function colorClass(pct) {
+      if (typeof pct !== 'number' || !Number.isFinite(pct)) return '';
+      if (pct <= 15) return 'bad';
+      if (pct <= 40) return 'warn';
+      return 'ok';
+    }
+
+    function fmtPct(pct) {
+      if (typeof pct !== 'number' || !Number.isFinite(pct)) return '—';
+      return (Math.round(pct * 10) / 10) + '%';
+    }
+
+    function fmtReset(iso) {
+      if (!iso) return '重置时间未知';
+      const ts = Date.parse(iso);
+      if (!Number.isFinite(ts)) return '';
+      const diffMin = Math.ceil((ts - Date.now()) / 60000);
+      if (diffMin <= 0) return '即将重置';
+      if (diffMin < 60) return diffMin + ' 分钟后重置';
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      if (h < 24) return h + ' 小时' + (m ? ' ' + m + ' 分' : '') + '后重置';
+      const d = Math.floor(h / 24);
+      const rh = h % 24;
+      return d + ' 天' + (rh ? ' ' + rh + ' 小时' : '') + '后重置';
+    }
+
+    function fmtClock(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleTimeString('zh-CN', { hour12: false });
+    }
+
+    function setNotice(text, kind = '') {
+      const el = $('notice');
+      if (!text) {
+        el.className = 'notice';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'notice show' + (kind ? ' ' + kind : '');
+      el.textContent = text;
+    }
+
+    function setBusy(on) {
+      state.busy = on;
+      $('btnBest').disabled = on || !state.snapshot?.cockpitConnected || !(state.snapshot?.accounts?.length);
+      $('btnRefresh').disabled = on;
+      $('btnLive').disabled = on;
+      $('btnSyncMira').disabled = on;
+      document.querySelectorAll('.js-switch-btn').forEach((b) => {
+        b.disabled = on || b.dataset.current === '1';
+      });
+    }
+
+    function updateRail(snap) {
+      if (!window.space?.ui?.status) return;
+      try {
+        if (!snap || !snap.cockpitConnected) {
+          space.ui.status('离线', 'Cockpit Tools 未连接');
+          return;
+        }
+        const m = snap.mira || {};
+        const cur = (snap.accounts || []).find((a) => a.isCurrentInMira);
+        const g5 = typeof m.gemini5hRemaining === 'number' ? m.gemini5hRemaining : cur?.quota?.gemini5h?.remainingPct;
+        const g7 = typeof m.gemini7dRemaining === 'number' ? m.gemini7dRemaining : cur?.quota?.geminiWeekly?.remainingPct;
+        const short = typeof g5 === 'number' ? (Math.round(g5) <= 20 ? '!' : '') + Math.round(g5) + '%' : '—';
+        const mail = m.activeEmail || cur?.email || '未登录';
+        const name = mail.includes('@') ? mail.slice(0, mail.indexOf('@')) : mail;
+        const line = (name + ' · Gemini 5h ' + fmtPct(g5) + ' · 周 ' + fmtPct(g7)).slice(0, 80);
+        space.ui.status(short, line);
+      } catch {
+        // ignore rate limit
+      }
+    }
+
+    function render(snap) {
+      state.snapshot = snap;
+      updateRail(snap);
+
+      const pill = $('connPill');
+      if (snap?.cockpitConnected) {
+        pill.className = 'pill ok';
+        pill.innerHTML = '<span class="dot"></span><span>Cockpit 已连接</span>';
+      } else {
+        pill.className = 'pill bad';
+        pill.innerHTML = '<span class="dot"></span><span>Cockpit 未连接</span>';
+      }
+
+      const m = snap?.mira || {};
+      $('activeEmail').textContent = m.activeEmail || '未检测到 Mira 默认 Antigravity 账号';
+      $('miraUpdated').textContent = m.capturedAt ? ('· 更新于 ' + fmtClock(Date.parse(m.capturedAt))) : '';
+
+      const setMetric = (id, pct) => {
+        const el = $(id);
+        el.textContent = fmtPct(pct);
+        const cls = colorClass(pct);
+        el.className = 'metric-val' + (cls ? ' c-' + cls : '');
+      };
+      setMetric('miraG5', m.gemini5hRemaining);
+      setMetric('miraG7', m.gemini7dRemaining);
+      setMetric('miraC7', m.claude7dRemaining);
+
+      if (typeof m.gemini5hRemaining === 'number' && m.gemini5hRemaining <= 15 && snap?.bestAlternativeId) {
+        setNotice('当前账号 Gemini 5h 剩余仅 ' + fmtPct(m.gemini5hRemaining) + '，建议点右上角「一键切最满号」切换到满额备用号。', 'warn');
+      }
+
+      const accounts = Array.isArray(snap?.accounts) ? snap.accounts : [];
+      $('summaryText').textContent = snap?.cockpitConnected
+        ? ('共 ' + accounts.length + ' 个 Antigravity 账号 · 按当前激活与剩余额度排序')
+        : (snap?.error || '请先启动 Cockpit Tools 桌面端');
+      $('lastSyncTime').textContent = snap?.capturedAt ? ('最近刷新：' + fmtClock(snap.capturedAt)) : '';
+
+      const grid = $('cards');
+      grid.innerHTML = '';
+
+      if (!accounts.length) {
+        const div = document.createElement('div');
+        div.className = 'empty';
+        div.textContent = snap?.error || '暂未读到 Antigravity 账号，请确认 Cockpit Tools 已启动并登录账号。';
+        grid.appendChild(div);
+        setBusy(false);
+        return;
+      }
+
+      for (const acc of accounts) {
+        const card = document.createElement('div');
+        card.className = 'card' + (acc.isCurrentInMira ? ' current' : '');
+
+        const g5 = acc.quota?.gemini5h;
+        const g7 = acc.quota?.geminiWeekly;
+        const c7 = acc.quota?.claudeWeekly;
+
+        const g5Pct = g5?.remainingPct;
+        const g7Pct = g7?.remainingPct;
+        const c7Pct = c7?.remainingPct;
+
+        const head = document.createElement('div');
+        head.className = 'card-head';
+
+        const emailEl = document.createElement('div');
+        emailEl.className = 'card-email';
+        emailEl.textContent = acc.email;
+        head.appendChild(emailEl);
+
+        const badges = document.createElement('div');
+        badges.className = 'badges';
+        if (acc.isCurrentInMira) {
+          const b = document.createElement('span');
+          b.className = 'tag cur';
+          b.textContent = 'Mira 当前';
+          badges.appendChild(b);
+        } else if (acc.isRecommended) {
+          const b = document.createElement('span');
+          b.className = 'tag rec';
+          b.textContent = '推荐切换';
+          badges.appendChild(b);
+        }
+        const planTag = document.createElement('span');
+        planTag.className = 'tag';
+        planTag.textContent = (acc.plan || 'Pro').replace(/Google AI /i, '').replace(/g1-pro-tier/i, 'Pro');
+        badges.appendChild(planTag);
+        head.appendChild(badges);
+        card.appendChild(head);
+
+        const makeBar = (label, pct, resetIso) => {
+          const block = document.createElement('div');
+          block.className = 'bar-block';
+          const row = document.createElement('div');
+          row.className = 'bar-row';
+          const l = document.createElement('span');
+          l.className = 'bar-label';
+          l.textContent = label;
+          const v = document.createElement('span');
+          const cls = colorClass(pct);
+          v.className = 'bar-val' + (cls ? ' c-' + cls : '');
+          v.textContent = fmtPct(pct);
+          row.appendChild(l);
+          row.appendChild(v);
+          block.appendChild(row);
+
+          const track = document.createElement('div');
+          track.className = 'track';
+          const fill = document.createElement('div');
+          fill.className = 'fill' + (cls === 'warn' ? ' warn' : cls === 'bad' ? ' bad' : '');
+          fill.style.width = (typeof pct === 'number' ? Math.max(0, Math.min(100, pct)) : 0) + '%';
+          track.appendChild(fill);
+          block.appendChild(track);
+
+          const sub = document.createElement('div');
+          sub.className = 'bar-sub';
+          sub.textContent = resetIso ? fmtReset(resetIso) : '';
+          block.appendChild(sub);
+          return block;
+        };
+
+        card.appendChild(makeBar('Gemini 5 小时剩余', g5Pct, g5?.resetAt));
+        card.appendChild(makeBar('Gemini 每周剩余', g7Pct, g7?.resetAt));
+
+        const foot = document.createElement('div');
+        foot.className = 'card-foot';
+
+        const cChip = document.createElement('span');
+        cChip.className = 'claude-chip';
+        cChip.textContent = 'Claude周额: ' + (typeof c7Pct === 'number' ? (c7Pct === 0 ? '已用尽' : c7Pct + '%') : '—');
+        foot.appendChild(cChip);
+
+        const btn = document.createElement('button');
+        btn.className = 'js-switch-btn' + (acc.isRecommended ? ' primary' : '');
+        btn.dataset.current = acc.isCurrentInMira ? '1' : '0';
+        btn.textContent = acc.isCurrentInMira ? '当前使用中' : '切到此号';
+        btn.disabled = acc.isCurrentInMira;
+        btn.onclick = () => handleSwitchOne(acc);
+        foot.appendChild(btn);
+
+        card.appendChild(foot);
+        grid.appendChild(card);
+      }
+
+      setBusy(false);
+    }
+
+    async function loadSnapshot(refresh = false) {
+      setBusy(true);
+      if (refresh) setNotice('正在通过 Cockpit Tools 在线拉取全部账号实时额度，请稍等几秒…', '');
+      try {
+        const raw = await space.service.call('cockpit-bridge', 'snapshot', { refresh });
+        const snap = unwrap(raw);
+        if (refresh) {
+          setNotice(snap?.ok ? '全部账号实时额度已刷新。' : (snap?.error || '刷新失败'), snap?.ok ? 'ok' : 'bad');
+        } else if (!snap?.ok) {
+          setNotice(snap?.error || '无法连接 Cockpit Tools', 'bad');
+        } else {
+          setNotice('');
+        }
+        render(snap);
+      } catch (err) {
+        setNotice('读取失败：' + (err?.message || err?.code || String(err)), 'bad');
+        setBusy(false);
+      }
+    }
+
+    async function handleSyncMira() {
+      setBusy(true);
+      setNotice('正在刷新 Mira 的 Antigravity 状态缓存…', '');
+      try {
+        const raw = await space.service.call('cockpit-bridge', 'refresh_mira', {});
+        const res = unwrap(raw);
+        if (res?.snapshot) render(res.snapshot);
+        setNotice('已刷新 Mira 状态，当前激活：' + (res?.mira?.activeEmail || '未知'), 'ok');
+        space.ui?.toast?.('Mira 状态已同步');
+      } catch (err) {
+        setNotice('刷新失败：' + (err?.message || String(err)), 'bad');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function handleSwitchOne(acc) {
+      setBusy(true);
+      setNotice('正在切换到 ' + acc.email + ' 并同步刷新 Mira…', '');
+      try {
+        const raw = await space.service.call('cockpit-bridge', 'switch_account', { accountId: acc.id });
+        const res = unwrap(raw);
+        if (!res?.ok) {
+          setNotice('切号失败：' + (res?.error || '未知错误'), 'bad');
+        } else {
+          if (res.snapshot) render(res.snapshot);
+          const msg = res.miraSynced
+            ? ('已切换到 ' + acc.email + '，Mira 已同步生效（新开会话即用此号）。')
+            : ('Cockpit 已切到 ' + acc.email + '；Mira 当前显示：' + (res.miraActiveEmail || '未刷新') + '，请检查 Cockpit 未勾选「为 CLI 使用独立登录」。');
+          setNotice(msg, res.miraSynced ? 'ok' : 'warn');
+          space.ui?.toast?.('已切到 ' + acc.email);
+        }
+      } catch (err) {
+        if (err?.code === 'not_allowed') {
+          setNotice('你取消了本次切号授权。', 'warn');
+        } else {
+          setNotice('切号失败：' + (err?.message || err?.code || String(err)), 'bad');
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function handleSwitchBest() {
+      setBusy(true);
+      setNotice('正在挑选剩余额度最高的账号并切换…', '');
+      try {
+        const raw = await space.service.call('cockpit-bridge', 'switch_best', { refresh: false, excludeCurrent: false });
+        const res = unwrap(raw);
+        if (!res?.ok) {
+          setNotice('自动切号失败：' + (res?.error || '未知错误'), 'bad');
+        } else {
+          if (res.snapshot) render(res.snapshot);
+          const email = res.switchedAccount?.email || res.miraActiveEmail || '';
+          const msg = res.alreadyBest
+            ? (res.message || ('当前账号 ' + email + ' 已是剩余额度最高，无需切换。'))
+            : ('已自动切换到最满账号 ' + email + '，Mira 已同步刷新！');
+          setNotice(msg, 'ok');
+          space.ui?.toast?.(res.alreadyBest ? '当前已是额度最高账号' : ('已切到 ' + email));
+        }
+      } catch (err) {
+        if (err?.code === 'not_allowed') {
+          setNotice('你取消了本次切号授权。', 'warn');
+        } else {
+          setNotice('自动切号失败：' + (err?.message || err?.code || String(err)), 'bad');
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function applyTimer(sec) {
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
+      state.autoSec = Number(sec) || 0;
+      if (state.autoSec > 0) {
+        state.timer = setInterval(() => {
+          if (!state.busy && document.visibilityState === 'visible') {
+            loadSnapshot(false);
+          }
+        }, state.autoSec * 1000);
+      }
+    }
+
+    $('btnBest').onclick = () => handleSwitchBest();
+    $('btnRefresh').onclick = () => loadSnapshot(false);
+    $('btnLive').onclick = () => loadSnapshot(true);
+    $('btnSyncMira').onclick = () => handleSyncMira();
+    $('autoRefreshSelect').onchange = async (e) => {
+      const val = Number(e.target.value) || 0;
+      applyTimer(val);
+      try { await space.storage.set('autoRefreshSec', val, { scope: 'user' }); } catch {}
+    };
+
+    if (window.space?.ui?.onCommand) {
+      space.ui.onCommand(() => loadSnapshot(false));
+    }
+
+    (async function init() {
+      try {
+        const saved = await space.storage.get('autoRefreshSec', { scope: 'user' });
+        if (saved != null) {
+          $('autoRefreshSelect').value = String(saved);
+          applyTimer(Number(saved));
+        }
+      } catch {}
+      await loadSnapshot(false);
+    })();
+  </script>
+</body>
+</html>
